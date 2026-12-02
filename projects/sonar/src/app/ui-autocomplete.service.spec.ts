@@ -63,6 +63,32 @@ describe('UIAutocompleteService', () => {
     expect(suggestedValues('Doe john', [])).toEqual(['Doe john']);
   });
 
+  it('should send the whole query to the suggestion endpoint', () => {
+    service.getSuggestions('Orcs & Gobelins #1 + 2', queryOptions, '').subscribe();
+    const req = httpTesting.expectOne((request) => request.url === '/api/suggestions/completion');
+    expect(req.request.params.get('resource')).toBe('documents');
+    expect(req.request.params.get('field')).toBe('contribution.agent.preferred_name');
+    expect(req.request.params.get('q')).toBe('Orcs & Gobelins #1 + 2');
+    expect(req.request.urlWithParams).toContain('q=Orcs%20%26%20Gobelins%20%231%20%2B%202');
+    req.flush([]);
+  });
+
+  it('should send the whole query to the search endpoint without suggestion endpoint', () => {
+    service.getSuggestions('Orcs & Gobelins', { ...queryOptions, suggest: undefined }, '').subscribe();
+    const req = httpTesting.expectOne((request) => request.url === '/api/documents/');
+    expect(req.request.params.get('q')).toBe('contribution.agent.preferred_name:Orcs & Gobelins');
+    req.flush({ hits: { hits: [] } });
+  });
+
+  it('should return an empty list when the server rejects the query', () => {
+    let items: unknown[] | undefined;
+    service.getSuggestions('(Orcs', queryOptions, '').subscribe((result) => (items = result));
+    httpTesting
+      .expectOne((request) => request.url === '/api/suggestions/completion')
+      .flush('Bad request', { status: 400, statusText: 'Bad Request' });
+    expect(items).toEqual([]);
+  });
+
   it('should not allow adding a value when the field does not allow it', () => {
     expect(suggestedValues('Doe john', ['Doé, John'], { ...queryOptions, allowAdd: false })).toEqual(['Doé, John']);
   });

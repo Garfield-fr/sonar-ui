@@ -25,12 +25,12 @@ export class UIAutocompleteService {
     if (!query) {
       return of([]);
     }
-    let url = `/api/${queryOptions.type}/?q=${queryOptions.field}:${query}`;
-    if (queryOptions.suggest) {
-      url = `${queryOptions.suggest}?resource=${queryOptions.type}&field=${queryOptions.field}&q=${query}`;
-    }
+    // The query params are encoded by HttpClient: a query holding `&`, `#` or `+` is kept whole.
+    const [url, params] = queryOptions.suggest
+      ? [queryOptions.suggest, { resource: queryOptions.type, field: queryOptions.field, q: query }]
+      : [`/api/${queryOptions.type}/`, { q: `${queryOptions.field}:${query}` }];
     return this.httpClient
-      .get<{ hits?: { hits: { id: string; metadata: Record<string, unknown> }[] } } | string[]>(url)
+      .get<{ hits?: { hits: { id: string; metadata: Record<string, unknown> }[] } } | string[]>(url, { params })
       .pipe(
         map((results) => {
           let toReturn: ISuggestionItem[] = [];
@@ -58,7 +58,8 @@ export class UIAutocompleteService {
         catchError((e) => {
           switch (e.status) {
             case 400:
-              return [];
+              // An observable of an empty list: a bare array would complete without emitting.
+              return of([]);
             default:
               throw e;
           }
